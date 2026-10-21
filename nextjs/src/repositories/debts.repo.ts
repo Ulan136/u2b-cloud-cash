@@ -41,6 +41,27 @@ export function entriesByDate(date: string) {
     .orderBy(desc(debts.id));
 }
 
+// Все операции по долгам за период (все клиенты) — для блока «История за период».
+export function entriesByPeriod(from: string, to: string) {
+  return db
+    .select({
+      id: debts.id,
+      date: debts.date,
+      clientId: debts.clientId,
+      clientName: clients.name,
+      debtAmount: debts.debtAmount,
+      paymentAmount: debts.paymentAmount,
+      comment: debts.comment,
+      returnDate: debts.returnDate,
+      prepayment: debts.prepayment,
+      author: debts.author,
+    })
+    .from(debts)
+    .leftJoin(clients, eq(clients.id, debts.clientId))
+    .where(and(gte(debts.date, from), lte(debts.date, to)))
+    .orderBy(desc(debts.date), desc(debts.id));
+}
+
 // Итоги по одному клиенту за всё время (для контроля ухода остатка в минус).
 export function clientTotals(clientId: number) {
   return db

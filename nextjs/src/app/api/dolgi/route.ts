@@ -27,6 +27,16 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(await dolgiService.getDayHistory(day));
   }
 
+  // История долгов за период (все клиенты) — блок «История за период».
+  const dayFrom = sp.get("dayFrom");
+  const dayTo = sp.get("dayTo");
+  if (dayFrom && dayTo) {
+    if (!DATE_RE.test(dayFrom) || !DATE_RE.test(dayTo)) {
+      return NextResponse.json({ error: "dayFrom/dayTo неверные" }, { status: 400 });
+    }
+    return NextResponse.json(await dolgiService.getPeriodHistory(dayFrom, dayTo));
+  }
+
   // Анализ остатков: период опционален; today приходит с клиента (локальная дата).
   const from = sp.get("from");
   const to = sp.get("to");

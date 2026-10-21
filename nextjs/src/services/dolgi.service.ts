@@ -42,6 +42,12 @@ export async function getDayHistory(date: string) {
   return { dayHistory };
 }
 
+// История долгов за период (все клиенты) — блок «История за период».
+export async function getPeriodHistory(from: string, to: string) {
+  const dayHistory = await debtsRepo.entriesByPeriod(from, to);
+  return { dayHistory };
+}
+
 // Округление до копеек — убирает шум float при сравнении остатка с нулём.
 const r2 = (n: number) => Math.round(n * 100) / 100;
 

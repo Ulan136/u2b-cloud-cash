@@ -76,11 +76,11 @@ export default function SalaryPage() {
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState("");
 
-  // период
-  const initRange = useMemo(() => monthRange(), []);
+  // период (по умолчанию — сегодня)
+  const initRange = useMemo(() => todayRange(), []);
   const [from, setFrom] = useState(initRange.from);
   const [to, setTo] = useState(initRange.to);
-  const [preset, setPreset] = useState("month");
+  const [preset, setPreset] = useState("today");
   const [search, setSearch] = useState("");
 
   const loadReport = useCallback(async () => {

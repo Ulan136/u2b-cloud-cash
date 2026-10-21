@@ -47,6 +47,21 @@ function monthStartStr() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
 }
+// Диапазоны для пресетов фильтра (Сегодня/Неделя/Месяц).
+function todayRange() {
+  const t = todayStr();
+  return { from: t, to: t };
+}
+function weekRange() {
+  const t = new Date();
+  const f = new Date();
+  f.setDate(t.getDate() - 6);
+  const loc = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  return { from: loc(f), to: loc(t) };
+}
+function monthRange() {
+  return { from: monthStartStr(), to: todayStr() };
+}
 const input =
   "w-full rounded-lg bg-white border border-[#e5e7eb] px-3 py-2 text-sm";
 const panel = "rounded-2xl border border-[#e5e7eb] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.08)] p-4";
@@ -148,12 +163,14 @@ export default function DolgiPage() {
   const [shareBusy, setShareBusy] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
 
-  // «История дня» — показывается, когда клиент не выбран
-  const [dayDate, setDayDate] = useState(today);
+  // «История за период» — показывается, когда клиент не выбран. По умолчанию — сегодня.
+  const dpInit = useMemo(() => todayRange(), []);
+  const [dpFrom, setDpFrom] = useState(dpInit.from);
+  const [dpTo, setDpTo] = useState(dpInit.to);
+  const [dpPreset, setDpPreset] = useState("today");
   const [dayHistory, setDayHistory] = useState<DayRow[] | null>(null);
   const [dayLoading, setDayLoading] = useState(false);
-  const showDayRef = useRef(false);
-  const dayDateRef = useRef(today);
+  const dpRef = useRef(dpInit);
 
   const [clientQuery, setClientQuery] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -193,6 +210,7 @@ export default function DolgiPage() {
   const [totalOstatok, setTotalOstatok] = useState(0);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const [anPreset, setAnPreset] = useState("all"); // пресет периода анализа остатков
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [sortKey, setSortKey] = useState<SortKey>("ostatok");
@@ -222,10 +240,10 @@ export default function DolgiPage() {
     setHistory(d.history ?? []);
   }, []);
 
-  const loadDay = useCallback(async (date: string) => {
+  const loadDay = useCallback(async (f: string, t: string) => {
     setDayLoading(true);
     try {
-      const res = await fetch(`/api/dolgi?day=${date}`);
+      const res = await fetch(`/api/dolgi?dayFrom=${f}&dayTo=${t}`);
       const d = await res.json();
       setDayHistory(d.dayHistory ?? []);
     } finally {
@@ -233,19 +251,10 @@ export default function DolgiPage() {
     }
   }, []);
 
-  function openDay() {
-    showDayRef.current = true;
-    dayDateRef.current = dayDate;
-    loadDay(dayDate);
-  }
-  function closeDay() {
-    showDayRef.current = false;
-    setDayHistory(null);
-  }
-  function changeDayDate(date: string) {
-    setDayDate(date);
-    dayDateRef.current = date;
-    if (showDayRef.current) loadDay(date);
+  function applyDayPreset(name: string, range: { from: string; to: string }) {
+    setDpPreset(name);
+    setDpFrom(range.from);
+    setDpTo(range.to);
   }
 
   // Живое обновление: перезагружаем просмотр (клиенты, анализ, история выбранного),
@@ -253,10 +262,16 @@ export default function DolgiPage() {
   const load = useCallback(async () => {
     await Promise.all([loadClients(), loadAnalysis()]);
     if (selectedIdRef.current != null) await loadHistory(selectedIdRef.current);
-    if (showDayRef.current) await loadDay(dayDateRef.current);
+    else await loadDay(dpRef.current.from, dpRef.current.to);
   }, [loadClients, loadAnalysis, loadHistory, loadDay]);
 
   const { refreshing, lastUpdated } = useLiveData("dolgi", load, [from, to]);
+
+  // Журнал за период грузим, когда клиент не выбран: при входе и при смене дат.
+  useEffect(() => {
+    dpRef.current = { from: dpFrom, to: dpTo };
+    if (selected == null) loadDay(dpFrom, dpTo);
+  }, [selected, dpFrom, dpTo, loadDay]);
 
   useEffect(() => {
     function onDoc(e: MouseEvent) {
@@ -893,112 +908,104 @@ export default function DolgiPage() {
               </div>
             ) : (
               <div className={panel}>
-                <div className="mb-2 flex flex-wrap items-end gap-2">
-                  <div className="text-xs font-semibold uppercase tracking-wide text-[#6b7280]">
-                    История дня
-                  </div>
-                  <label className="ml-auto block">
-                    <span className="mb-1 block text-[10px] text-[#9ca3af]">дата</span>
-                    <input
-                      type="date"
-                      value={dayDate}
-                      onChange={(e) => changeDayDate(e.target.value)}
-                      className="rounded-lg bg-white border border-[#e5e7eb] px-2 py-1.5 text-xs"
-                    />
-                  </label>
-                  {dayHistory === null ? (
+                <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#6b7280]">
+                  История за период
+                </div>
+                <div className="mb-2 grid grid-cols-3 gap-2">
+                  {[
+                    { k: "today", label: "Сегодня", r: todayRange },
+                    { k: "week", label: "Неделя", r: weekRange },
+                    { k: "month", label: "Месяц", r: monthRange },
+                  ].map((b) => (
                     <button
+                      key={b.k}
                       type="button"
-                      onClick={openDay}
-                      className="rounded-lg bg-[#2f80ed] px-3 py-1.5 text-xs font-semibold text-white active:bg-[#2568c9]"
+                      onClick={() => applyDayPreset(b.k, b.r())}
+                      className={
+                        "rounded-lg border py-1.5 text-xs font-semibold " +
+                        (dpPreset === b.k
+                          ? "border-[#2f80ed] bg-[#eaf1fd] text-[#2f80ed]"
+                          : "border-[#e5e7eb] bg-white text-[#6b7280]")
+                      }
                     >
-                      История дня
+                      {b.label}
                     </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={closeDay}
-                      className="rounded-lg border border-[#e5e7eb] px-3 py-1.5 text-xs font-semibold text-[#6b7280]"
-                    >
-                      Скрыть
-                    </button>
-                  )}
+                  ))}
+                </div>
+                <div className="mb-2 grid grid-cols-2 gap-2">
+                  <input type="date" value={dpFrom} onChange={(e) => { setDpPreset("custom"); setDpFrom(e.target.value); }} className={input} />
+                  <input type="date" value={dpTo} onChange={(e) => { setDpPreset("custom"); setDpTo(e.target.value); }} className={input} />
                 </div>
 
-                {dayHistory === null ? (
-                  <p className="py-4 text-center text-sm text-[#9ca3af]">
-                    Выберите клиента в форме выше или справа в таблице — либо нажмите
-                    «История дня».
-                  </p>
-                ) : (
-                  <div className="mt-1 overflow-x-auto rounded-lg border border-[#e5e7eb]">
-                    <table className="w-full text-xs tabular-nums">
-                      <thead className="bg-white text-[#6b7280]">
-                        <tr>
-                          <th className="px-2 py-1.5 text-left font-medium">Клиент</th>
-                          <th className="px-2 py-1.5 text-right font-medium">Долг</th>
-                          <th className="px-2 py-1.5 text-right font-medium">Оплата</th>
-                          <th className="px-2 py-1.5 text-left font-medium">Комментарий</th>
+                <div className="mt-1 overflow-x-auto rounded-lg border border-[#e5e7eb]">
+                  <table className="w-full text-xs tabular-nums">
+                    <thead className="bg-white text-[#6b7280]">
+                      <tr>
+                        <th className="px-2 py-1.5 text-left font-medium">Дата</th>
+                        <th className="px-2 py-1.5 text-left font-medium">Клиент</th>
+                        <th className="px-2 py-1.5 text-right font-medium">Долг</th>
+                        <th className="px-2 py-1.5 text-right font-medium">Оплата</th>
+                        <th className="px-2 py-1.5 text-left font-medium">Комментарий</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(dayHistory ?? []).map((r) => (
+                        <tr
+                          key={r.id}
+                          onClick={() =>
+                            r.clientId != null &&
+                            selectClient({ id: r.clientId, name: r.clientName ?? "" })
+                          }
+                          className={
+                            "border-t border-[#e5e7eb] " +
+                            (r.clientId != null ? "cursor-pointer hover:bg-[#f9fafb]" : "")
+                          }
+                        >
+                          <td className="px-2 py-1.5 text-left text-[#6b7280]">{fmtDate(r.date)}</td>
+                          <td className="px-2 py-1.5 text-left text-[#374151]">
+                            {r.clientName ?? "—"}
+                          </td>
+                          <td className="px-2 py-1.5 text-right">
+                            <AmtBadge v={num(r.debtAmount)} kind="debt" />
+                          </td>
+                          <td className="px-2 py-1.5 text-right">
+                            <AmtBadge v={num(r.paymentAmount)} kind="pay" />
+                          </td>
+                          <td className="px-2 py-1.5 text-left text-[#6b7280]">
+                            {r.prepayment && <PrepayBadge />}
+                            {r.comment}
+                            {r.author && (
+                              <span className="ml-1 text-[11px] text-[#9ca3af]">· {r.author}</span>
+                            )}
+                          </td>
                         </tr>
-                      </thead>
-                      <tbody>
-                        {dayHistory.map((r) => (
-                          <tr
-                            key={r.id}
-                            onClick={() =>
-                              r.clientId != null &&
-                              selectClient({ id: r.clientId, name: r.clientName ?? "" })
-                            }
-                            className={
-                              "border-t border-[#e5e7eb] " +
-                              (r.clientId != null ? "cursor-pointer hover:bg-[#f9fafb]" : "")
-                            }
-                          >
-                            <td className="px-2 py-1.5 text-left text-[#374151]">
-                              {r.clientName ?? "—"}
-                            </td>
-                            <td className="px-2 py-1.5 text-right">
-                              <AmtBadge v={num(r.debtAmount)} kind="debt" />
-                            </td>
-                            <td className="px-2 py-1.5 text-right">
-                              <AmtBadge v={num(r.paymentAmount)} kind="pay" />
-                            </td>
-                            <td className="px-2 py-1.5 text-left text-[#6b7280]">
-                              {r.prepayment && <PrepayBadge />}
-                              {r.comment}
-                              {r.author && (
-                                <span className="ml-1 text-[11px] text-[#9ca3af]">· {r.author}</span>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
-                        {!dayLoading && dayHistory.length === 0 && (
-                          <tr>
-                            <td colSpan={4} className="px-2 py-3 text-center text-[#9ca3af]">
-                              Записей за этот день нет
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                      {dayHistory.length > 0 && (
-                        <tfoot className="border-t border-[#e5e7eb] bg-[#f9fafb] font-semibold">
-                          <tr>
-                            <td className="px-2 py-1.5 text-left text-[#6b7280]">
-                              Итого · {dayHistory.length}
-                            </td>
-                            <td className="px-2 py-1.5 text-right">
-                              <AmtBadge v={dayTotals.debt} kind="debt" />
-                            </td>
-                            <td className="px-2 py-1.5 text-right">
-                              <AmtBadge v={dayTotals.pay} kind="pay" />
-                            </td>
-                            <td />
-                          </tr>
-                        </tfoot>
+                      ))}
+                      {!dayLoading && (dayHistory?.length ?? 0) === 0 && (
+                        <tr>
+                          <td colSpan={5} className="px-2 py-3 text-center text-[#9ca3af]">
+                            Записей за период нет
+                          </td>
+                        </tr>
                       )}
-                    </table>
-                  </div>
-                )}
+                    </tbody>
+                    {(dayHistory?.length ?? 0) > 0 && (
+                      <tfoot className="border-t border-[#e5e7eb] bg-[#f9fafb] font-semibold">
+                        <tr>
+                          <td className="px-2 py-1.5 text-left text-[#6b7280]" colSpan={2}>
+                            Итого · {dayHistory?.length ?? 0}
+                          </td>
+                          <td className="px-2 py-1.5 text-right">
+                            <AmtBadge v={dayTotals.debt} kind="debt" />
+                          </td>
+                          <td className="px-2 py-1.5 text-right">
+                            <AmtBadge v={dayTotals.pay} kind="pay" />
+                          </td>
+                          <td />
+                        </tr>
+                      </tfoot>
+                    )}
+                  </table>
+                </div>
               </div>
             )}
           </section>
@@ -1018,14 +1025,43 @@ export default function DolgiPage() {
                 {fmt(search || statusFilter !== "all" ? shownTotal : totalOstatok)}
               </div>
             </div>
+            <div className="grid grid-cols-4 gap-2">
+              {(
+                [
+                  ["today", "Сегодня", todayRange],
+                  ["week", "Неделя", weekRange],
+                  ["month", "Месяц", monthRange],
+                  ["all", "Всё", null],
+                ] as [string, string, (() => { from: string; to: string }) | null][]
+              ).map(([k, label, r]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => {
+                    setAnPreset(k);
+                    const range = r ? r() : { from: "", to: "" };
+                    setFrom(range.from);
+                    setTo(range.to);
+                  }}
+                  className={
+                    "rounded-lg border py-1.5 text-xs font-semibold " +
+                    (anPreset === k
+                      ? "border-[#2f80ed] bg-[#eaf1fd] text-[#2f80ed]"
+                      : "border-[#e5e7eb] bg-white text-[#6b7280]")
+                  }
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             <div className="grid grid-cols-2 gap-2">
               <label className="block">
                 <span className="mb-1 block text-[11px] text-[#9ca3af]">период с</span>
-                <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={input} />
+                <input type="date" value={from} onChange={(e) => { setAnPreset("custom"); setFrom(e.target.value); }} className={input} />
               </label>
               <label className="block">
                 <span className="mb-1 block text-[11px] text-[#9ca3af]">по</span>
-                <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={input} />
+                <input type="date" value={to} onChange={(e) => { setAnPreset("custom"); setTo(e.target.value); }} className={input} />
               </label>
             </div>
             <input

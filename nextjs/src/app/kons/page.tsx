@@ -96,12 +96,12 @@ export default function KonsPage() {
   // поиск по списку поставщиков (правая панель)
   const [search, setSearch] = useState("");
 
-  // «История за период» — журнал операций (под формой ВНЕСТИ)
-  const initRange = useMemo(() => monthRange(), []);
+  // «История за период» — журнал операций (под формой ВНЕСТИ). По умолчанию — сегодня.
+  const initRange = useMemo(() => todayRange(), []);
   const [entries, setEntries] = useState<PeriodRow[]>([]);
   const [from, setFrom] = useState(initRange.from);
   const [to, setTo] = useState(initRange.to);
-  const [preset, setPreset] = useState("month");
+  const [preset, setPreset] = useState("today");
 
   // Остаток поставщиков — всегда за всё время; period влияет только на журнал entries.
   const loadAnalysis = useCallback(async () => {
