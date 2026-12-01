@@ -5,7 +5,12 @@ import * as konsRepo from "@/repositories/kons.repo";
 import * as salaryRepo from "@/repositories/salary.repo";
 
 // «Кимбай» — получатель в журнале ЗАРПЛАТА (пишется по-разному: КИМБАЙ/кимбай).
-const isKimbay = (name: string | null) => /кимба/i.test(name ?? "");
+// С февраля 2026 его пишут как «УЛАН» — это тот же получатель. Сравниваем «улан»
+// по точному имени, чтобы не задеть «ЖАСУЛАН» и «Улан ахи».
+const isKimbay = (name: string | null) => {
+  const n = (name ?? "").trim().toLowerCase();
+  return n.includes("кимба") || n === "улан";
+};
 
 // Данные листа «АНАЛИЗ»: расходы по категориям за период, долги за период
 // и общие остатки (конс/клиенты) за всё время.
