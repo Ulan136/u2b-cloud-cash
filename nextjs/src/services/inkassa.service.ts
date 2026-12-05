@@ -4,6 +4,9 @@ import * as incassationRepo from "@/repositories/incassation.repo";
 
 // operation в БД NOT NULL, но в «Жаке инк» не используется — пишем туда
 // комментарий (или метку по умолчанию), чтобы не падал INSERT.
+// Сумма в numeric: убираем пробелы и запятую, не-число → "0" (чтобы INSERT не падал).
+const amt = (v: unknown) => String(num(String(money(v)).replace(/s/g, "").replace(/,/g, ".")));
+
 const opFor = (comment?: string | null) => (comment?.trim() || "инкассация");
 
 // Журнал «Жаке инк» за период + итоги по способам оплаты.
@@ -26,9 +29,9 @@ export async function createEntry(input: CreateInkassaInput) {
   const [entry] = await incassationRepo.create({
     date: input.date,
     operation: opFor(input.comment),
-    cash: money(input.cash),
-    kaspi: money(input.kaspi),
-    halyk: money(input.halyk),
+    cash: amt(input.cash),
+    kaspi: amt(input.kaspi),
+    halyk: amt(input.halyk),
     comment: input.comment ?? "",
   });
   return { entry };
@@ -37,9 +40,9 @@ export async function createEntry(input: CreateInkassaInput) {
 export async function updateEntry(input: UpdateInkassaInput) {
   const [entry] = await incassationRepo.updateById(input.id, {
     operation: opFor(input.comment),
-    cash: money(input.cash),
-    kaspi: money(input.kaspi),
-    halyk: money(input.halyk),
+    cash: amt(input.cash),
+    kaspi: amt(input.kaspi),
+    halyk: amt(input.halyk),
     comment: input.comment ?? "",
   });
   return { entry };

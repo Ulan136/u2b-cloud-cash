@@ -21,6 +21,16 @@ const num = (v: string) => {
 };
 const fmt = (n: number) => n.toLocaleString("ru-RU", { maximumFractionDigits: 2 });
 
+// Сумма из поля ввода: допускаем пробелы («100 000»), запятую («1,5») и сложение
+// («20000+10000»). Возвращает число или null, если введено не число.
+function parseAmount(v: string): number | null {
+  const s = String(v ?? "").replace(/s/g, "").replace(/,/g, ".");
+  if (!s) return 0;
+  if (!/^-?d+(.d+)?([+-]d+(.d+)?)*$/.test(s)) return null;
+  const sum = (s.match(/[+-]?d+(.d+)?/g) ?? []).reduce((a, t) => a + Number(t), 0);
+  return Math.round(sum * 100) / 100;
+}
+
 function fmtLocal(d: Date) {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
@@ -86,14 +96,18 @@ export default function InkassaPage() {
   }
 
   async function save() {
-    if (cash === "" && kaspi === "" && halyk === "") return setStatus("Укажите сумму");
+    const c = parseAmount(cash);
+    const k = parseAmount(kaspi);
+    const h = parseAmount(halyk);
+    if (c === null || k === null || h === null) return setStatus("Сумма введена неверно — только цифры");
+    if (!c && !k && !h) return setStatus("Укажите сумму");
     setSaving(true);
     setStatus("");
     try {
       const res = await fetch("/api/inkassa", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ date: recordDate, cash: cash || "0", kaspi: kaspi || "0", halyk: halyk || "0", comment }),
+        body: JSON.stringify({ date: recordDate, cash: String(c), kaspi: String(k), halyk: String(h), comment }),
       });
       if (!res.ok) throw new Error();
       setCash("");
@@ -104,7 +118,7 @@ export default function InkassaPage() {
       notifyLive();
       await load();
     } catch {
-      setStatus("Ошибка");
+      setStatus("Ошибка — запись не сохранена, попробуйте ещё раз");
     } finally {
       setSaving(false);
     }
@@ -127,6 +141,10 @@ export default function InkassaPage() {
 
   async function saveEdit() {
     if (editId == null) return;
+    const c = parseAmount(editCash);
+    const k = parseAmount(editKaspi);
+    const h = parseAmount(editHalyk);
+    if (c === null || k === null || h === null) return setStatus("Сумма введена неверно — только цифры");
     const password = window.prompt("Пароль для изменения записи:");
     if (password === null) return;
     const res = await fetch("/api/inkassa", {
@@ -134,9 +152,9 @@ export default function InkassaPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         id: editId,
-        cash: editCash || "0",
-        kaspi: editKaspi || "0",
-        halyk: editHalyk || "0",
+        cash: String(c),
+        kaspi: String(k),
+        halyk: String(h),
         comment: editComment,
         password,
       }),
@@ -229,6 +247,16 @@ export default function InkassaPage() {
           >
             {saving ? "…" : "Записать"}
           </button>
+          {status && (
+            <div
+              className={
+                "mt-2 text-center text-sm font-semibold " +
+                (status.includes("✓") ? "text-[#047857]" : "text-[#c81e1e]")
+              }
+            >
+              {status}
+            </div>
+          )}
         </div>
 
         {/* Период */}
