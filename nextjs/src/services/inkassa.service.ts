@@ -5,7 +5,7 @@ import * as incassationRepo from "@/repositories/incassation.repo";
 // operation в БД NOT NULL, но в «Жаке инк» не используется — пишем туда
 // комментарий (или метку по умолчанию), чтобы не падал INSERT.
 // Сумма в numeric: убираем пробелы и запятую, не-число → "0" (чтобы INSERT не падал).
-const amt = (v: unknown) => String(num(String(money(v)).replace(/s/g, "").replace(/,/g, ".")));
+const amt = (v: unknown) => String(num(String(money(v)).replace(/\s/g, "").replace(/,/g, ".")));
 
 const opFor = (comment?: string | null) => (comment?.trim() || "инкассация");
 

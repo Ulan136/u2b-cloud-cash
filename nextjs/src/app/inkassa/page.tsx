@@ -24,10 +24,10 @@ const fmt = (n: number) => n.toLocaleString("ru-RU", { maximumFractionDigits: 2 
 // Сумма из поля ввода: допускаем пробелы («100 000»), запятую («1,5») и сложение
 // («20000+10000»). Возвращает число или null, если введено не число.
 function parseAmount(v: string): number | null {
-  const s = String(v ?? "").replace(/s/g, "").replace(/,/g, ".");
+  const s = String(v ?? "").replace(/[\s​-‏‪- ﻿]/g, "").replace(/,/g, ".");
   if (!s) return 0;
-  if (!/^-?d+(.d+)?([+-]d+(.d+)?)*$/.test(s)) return null;
-  const sum = (s.match(/[+-]?d+(.d+)?/g) ?? []).reduce((a, t) => a + Number(t), 0);
+  if (!/^-?\d+(\.\d+)?([+-]\d+(\.\d+)?)*$/.test(s)) return null;
+  const sum = (s.match(/[+-]?\d+(\.\d+)?/g) ?? []).reduce((a, t) => a + Number(t), 0);
   return Math.round(sum * 100) / 100;
 }
 
